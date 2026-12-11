@@ -62,3 +62,7 @@ jobs:
 
       - name: Publish package distributions to PyPI via Trusted Publishing (OIDC)
         uses: pypa/gh-action-pypi-publish@release/v1
+        with:
+          # Skip Sigstore Rekor attestations while preserving OIDC Trusted Publishing,
+          # avoiding transient 500 errors from rekor.sigstore.dev.
+          attestations: false
