@@ -84,7 +84,7 @@ class FileCache:
         *,
         now_ts: float | None = None,
     ) -> None:
-        if metadata.lookup_error is not None:
+        if metadata.lookup_error is not None or metadata.degraded_reason is not None:
             return
         path = self._entry_path(metadata.ecosystem, metadata.name)
         try:

@@ -41,11 +41,16 @@ def parse_iso_datetime(value: str | None) -> datetime | None:
     return dt.astimezone(timezone.utc)
 
 
-def _http_get_json(url: str, *, timeout: float) -> tuple[int, Any]:
+def _http_get_json(
+    url: str,
+    *,
+    timeout: float,
+    accept: str = "application/json",
+) -> tuple[int, Any]:
     req = urllib.request.Request(
         url,
         headers={
-            "Accept": "application/json",
+            "Accept": accept,
             "User-Agent": f"depmoat/{__version__}",
         },
         method="GET",
@@ -56,6 +61,19 @@ def _http_get_json(url: str, *, timeout: float) -> tuple[int, Any]:
             return resp.status, json.loads(raw)
     except urllib.error.HTTPError as exc:
         return exc.code, None
+
+
+def _is_timeout_error(exc: BaseException) -> bool:
+    if isinstance(exc, TimeoutError):
+        return True
+    if isinstance(exc, urllib.error.URLError) and isinstance(exc.reason, TimeoutError):
+        return True
+    return "timed out" in str(exc).lower()
+
+
+def _format_network_error(exc: Exception) -> str:
+    prefix = "network_timeout" if _is_timeout_error(exc) else "network_error"
+    return f"{prefix}: {exc}"
 
 
 class LiveRegistryClient:
@@ -102,10 +120,10 @@ class LiveRegistryClient:
                 name=normalized,
                 ecosystem=ecosystem,
                 exists=True,
-                lookup_error=f"network_error: {exc}",
+                lookup_error=_format_network_error(exc),
             )
 
-        if self.use_cache and meta.lookup_error is None:
+        if self.use_cache and meta.lookup_error is None and meta.degraded_reason is None:
             self.cache.set(meta)
         return meta
 
@@ -184,16 +202,60 @@ class LiveRegistryClient:
         return None
 
     def _fetch_npm(self, normalized_name: str) -> PackageMetadata:
+        # Step 1: Lightweight `/latest` endpoint (~2-5 KB) for existence + install scripts,
+        # avoiding multi-megabyte full npm packuments.
         encoded = urllib.parse.quote(normalized_name, safe="@/")
-        url = f"https://registry.npmjs.org/{encoded}"
-        status, data = _http_get_json(url, timeout=self.timeout)
-        if status == 404:
-            return PackageMetadata(
-                name=normalized_name,
-                ecosystem=Ecosystem.NPM,
-                exists=False,
+        latest_url = f"https://registry.npmjs.org/{encoded}/latest"
+        status, data = _http_get_json(latest_url, timeout=self.timeout)
+
+        scripts_found: list[str] = []
+        target_version: str | None = None
+        fallback_created_at: datetime | None = None
+
+        if status == 200 and isinstance(data, dict):
+            target_version = data.get("version") if isinstance(data.get("version"), str) else None
+            scripts_dict = data.get("scripts")
+            if isinstance(scripts_dict, dict):
+                scripts_found = [key for key in INSTALL_SCRIPT_KEYS if key in scripts_dict]
+        elif status == 404:
+            # Confirm via abbreviated packument in case package exists without a `latest` dist-tag.
+            abbrev_url = f"https://registry.npmjs.org/{encoded}"
+            abbrev_status, abbrev_data = _http_get_json(
+                abbrev_url,
+                timeout=self.timeout,
+                accept="application/vnd.npm.install-v1+json",
             )
-        if status != 200 or not isinstance(data, dict):
+            if abbrev_status == 404:
+                return PackageMetadata(
+                    name=normalized_name,
+                    ecosystem=Ecosystem.NPM,
+                    exists=False,
+                )
+            if abbrev_status != 200 or not isinstance(abbrev_data, dict):
+                return PackageMetadata(
+                    name=normalized_name,
+                    ecosystem=Ecosystem.NPM,
+                    exists=True,
+                    lookup_error=f"http_status_{abbrev_status}",
+                )
+            dist_tags = abbrev_data.get("dist-tags") if isinstance(abbrev_data.get("dist-tags"), dict) else {}
+            versions = abbrev_data.get("versions") if isinstance(abbrev_data.get("versions"), dict) else {}
+            if not dist_tags and not versions:
+                return PackageMetadata(
+                    name=normalized_name,
+                    ecosystem=Ecosystem.NPM,
+                    exists=False,
+                )
+            target_version = (
+                dist_tags.get("latest")
+                if isinstance(dist_tags.get("latest"), str)
+                else (next(reversed(versions)) if versions else None)
+            )
+            if target_version and isinstance(versions.get(target_version), dict):
+                scripts_dict = versions[target_version].get("scripts")
+                if isinstance(scripts_dict, dict):
+                    scripts_found = [key for key in INSTALL_SCRIPT_KEYS if key in scripts_dict]
+        else:
             return PackageMetadata(
                 name=normalized_name,
                 ecosystem=Ecosystem.NPM,
@@ -201,40 +263,22 @@ class LiveRegistryClient:
                 lookup_error=f"http_status_{status}",
             )
 
-        dist_tags = data.get("dist-tags") if isinstance(data.get("dist-tags"), dict) else {}
-        latest_version = dist_tags.get("latest") if isinstance(dist_tags.get("latest"), str) else None
-        versions = data.get("versions") if isinstance(data.get("versions"), dict) else {}
-        time_map = data.get("time") if isinstance(data.get("time"), dict) else {}
+        # Step 2: Fetch version publication timestamps from deps.dev lightweight package API.
+        created_at, deps_dev_status, deps_dev_err = self._fetch_deps_dev_npm_created_at(normalized_name)
+        degraded_notes: list[str] = []
+        if deps_dev_err is not None:
+            degraded_notes.append(f"deps.dev {deps_dev_err}")
+        elif deps_dev_status == 404 and created_at is None:
+            # Brand-new packages (< 24h) may not yet be indexed on deps.dev; their full
+            # npm packument has only 1-2 versions (~2 KB), so safe to fall back here.
+            created_at = self._fetch_npm_packument_created_at(encoded)
+        elif fallback_created_at is not None and created_at is None:
+            created_at = fallback_created_at
 
-        # Unpublished npm packages retain a 'time.unpublished' entry and have no versions/dist-tags.
-        if "unpublished" in time_map and not latest_version and not versions:
-            return PackageMetadata(
-                name=normalized_name,
-                ecosystem=Ecosystem.NPM,
-                exists=False,
-            )
-
-        created_at = parse_iso_datetime(time_map.get("created"))
-        if created_at is None:
-            # Fallback to earliest version timestamp if 'created' is absent.
-            candidates = [
-                parse_iso_datetime(v)
-                for k, v in time_map.items()
-                if k not in ("modified", "unpublished") and isinstance(v, str)
-            ]
-            valid_dates = [dt for dt in candidates if dt is not None]
-            created_at = min(valid_dates) if valid_dates else None
-
-        scripts_found: list[str] = []
-        target_version = latest_version
-        if not target_version and versions:
-            target_version = next(reversed(versions))
-        if target_version and isinstance(versions.get(target_version), dict):
-            scripts_dict = versions[target_version].get("scripts")
-            if isinstance(scripts_dict, dict):
-                scripts_found = [key for key in INSTALL_SCRIPT_KEYS if key in scripts_dict]
-
-        weekly_downloads = self._fetch_npm_weekly_downloads(encoded)
+        # Step 3: Fetch weekly downloads from npm downloads API.
+        weekly_downloads, dl_err = self._fetch_npm_weekly_downloads(encoded)
+        if dl_err is not None:
+            degraded_notes.append(f"npm downloads {dl_err}")
 
         return PackageMetadata(
             name=normalized_name,
@@ -244,15 +288,66 @@ class LiveRegistryClient:
             weekly_downloads=weekly_downloads,
             install_scripts=tuple(scripts_found),
             latest_version=target_version,
+            degraded_reason="; ".join(degraded_notes) if degraded_notes else None,
         )
 
-    def _fetch_npm_weekly_downloads(self, encoded_name: str) -> int | None:
-        url = f"https://api.npmjs.org/downloads/point/last-week/{encoded_name}"
+    def _fetch_deps_dev_npm_created_at(
+        self, normalized_name: str
+    ) -> tuple[datetime | None, int | None, str | None]:
+        encoded_pkg = urllib.parse.quote(normalized_name, safe="")
+        url = f"https://api.deps.dev/v3/systems/npm/packages/{encoded_pkg}"
+        try:
+            status, data = _http_get_json(url, timeout=self.timeout)
+        except (urllib.error.URLError, TimeoutError, json.JSONDecodeError, OSError) as exc:
+            return None, None, _format_network_error(exc)
+
+        if status == 404:
+            return None, 404, None
+        if status != 200 or not isinstance(data, dict):
+            return None, status, f"http_status_{status}"
+
+        versions = data.get("versions")
+        if not isinstance(versions, list):
+            return None, status, None
+
+        dates: list[datetime] = []
+        for entry in versions:
+            if not isinstance(entry, dict):
+                continue
+            dt = parse_iso_datetime(entry.get("publishedAt"))
+            if dt is not None:
+                dates.append(dt)
+        return (min(dates) if dates else None), status, None
+
+    def _fetch_npm_packument_created_at(self, encoded_name: str) -> datetime | None:
+        url = f"https://registry.npmjs.org/{encoded_name}"
         try:
             status, data = _http_get_json(url, timeout=self.timeout)
         except (urllib.error.URLError, TimeoutError, json.JSONDecodeError, OSError):
             return None
         if status != 200 or not isinstance(data, dict):
             return None
+        time_map = data.get("time") if isinstance(data.get("time"), dict) else {}
+        created_at = parse_iso_datetime(time_map.get("created"))
+        if created_at is not None:
+            return created_at
+        candidates = [
+            parse_iso_datetime(v)
+            for k, v in time_map.items()
+            if k not in ("modified", "unpublished") and isinstance(v, str)
+        ]
+        valid = [dt for dt in candidates if dt is not None]
+        return min(valid) if valid else None
+
+    def _fetch_npm_weekly_downloads(self, encoded_name: str) -> tuple[int | None, str | None]:
+        url = f"https://api.npmjs.org/downloads/point/last-week/{encoded_name}"
+        try:
+            status, data = _http_get_json(url, timeout=self.timeout)
+        except (urllib.error.URLError, TimeoutError, json.JSONDecodeError, OSError) as exc:
+            return None, _format_network_error(exc)
+        if status == 404:
+            return None, None
+        if status != 200 or not isinstance(data, dict):
+            return None, f"http_status_{status}"
         downloads = data.get("downloads")
-        return int(downloads) if isinstance(downloads, int) else None
+        return (int(downloads) if isinstance(downloads, int) else None), None

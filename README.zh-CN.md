@@ -22,6 +22,7 @@ DepMoat BLOCKED installation due to high-risk package(s). Original command was N
 
 ```bash
 pipx install git+https://github.com/JayLinton/depmoat.git
+# （待发布至 PyPI 后将切换为 `pipx install depmoat`。）
 ```
 
 *English documentation: [README.md](README.md)*
@@ -49,6 +50,7 @@ AI 编程助手经常编造看似合理的包名（例如 `fastapi-gpt-auth-help
 
 ```bash
 pipx install git+https://github.com/JayLinton/depmoat.git
+# （待发布至 PyPI 后将切换为 `pipx install depmoat`。）
 ```
 
 立即运行三条核心拦截演示，或扫描仓库自带的 [`examples/`](examples/) 示例文件：
@@ -181,7 +183,7 @@ DepMoat 不使用黑盒分数，所有判定均基于以下透明规则并附带
 | 规则条件 | 判定结果 | 是否支持离线 | 附带证据 |
 | --- | --- | --- | --- |
 | 命中本地白名单 | `PASS` | 是 | 白名单来源路径 |
-| 命中内置热门包名单（PyPI 151 个、npm 135 个真实热门包） | `PASS` | 是 | 生态、规范化包名 |
+| 命中内置热门包名单（PyPI 151 个、npm 182 个真实热门包） | `PASS` | 是 | 生态、规范化包名 |
 | PyPI / npm 注册表中不存在 | `BLOCK` | 否 | `registry_exists=False`、最相近热门包建议 |
 | 与热门包 Levenshtein 编辑距离为 `1`（且自身不在热门名单） | `BLOCK` | 是 | 最相近热门包、`edit_distance=1` |
 | 与热门包 Levenshtein 编辑距离为 `2`（包名长度 >= 4） | `WARN` | 是 | 最相近热门包、`edit_distance=2` |
@@ -189,7 +191,7 @@ DepMoat 不使用黑盒分数，所有判定均基于以下透明规则并附带
 | 注册时间 `< 7` 天（npm）且周下载量 `>= 10,000` | `WARN` | 否 | 注册天数、周下载量、降级阈值 `10,000` |
 | 注册时间 `< 30` 天且周下载量 `< 1,000` 或未知 | `WARN` | 否 | 注册天数、周下载量、低下载阈值 `1,000` |
 | npm 最新版本包含 `preinstall` / `install` / `postinstall` 脚本 | `WARN` | 否 | 具体生命周期脚本名、版本号 |
-| 离线模式缓存未命中或注册表请求失败 | `WARN` | 是 | `lookup_error` 错误说明 |
+| 离线缓存未命中 / 网络超时或降级 | `WARN` | 是 | `lookup_error` 或 `degraded_reason`、`network_degraded=True` |
 | 其余已存在且较成熟、无安装脚本的包 | `PASS` | 否 | 注册天数、周下载量、是否命中缓存 |
 
 ### 白名单机制（处理新包误报与内部私有包）
@@ -216,7 +218,7 @@ npm = ["@my-org/design-tokens"]
 ## 隐私与网络说明
 
 - **零遥测**：DepMoat **不收集**任何遥测数据、使用统计、崩溃日志或用户身份信息。
-- **不上传用户数据**：仅向官方公共注册表（`pypi.org`、`pypistats.org`、`registry.npmjs.org`、`api.npmjs.org`）发起带超时的只读 `GET` 请求查询公开包元数据。
+- **不上传用户数据**：仅向官方公共数据源（`pypi.org`、`pypistats.org`、`registry.npmjs.org`、`api.npmjs.org`、`api.deps.dev`）发起带超时的只读 `GET` 请求查询公开包元数据。
 - **本地缓存**：查询结果缓存在本地（TTL 24 小时），可通过 `--no-cache` 跳过缓存，或通过 `--offline` 完全禁用网络请求。
 
 ---

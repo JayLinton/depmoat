@@ -22,6 +22,7 @@ DepMoat BLOCKED installation due to high-risk package(s). Original command was N
 
 ```bash
 pipx install git+https://github.com/JayLinton/depmoat.git
+# (Will become `pipx install depmoat` once published to PyPI.)
 ```
 
 *Read this in [简体中文](README.zh-CN.md).*
@@ -49,6 +50,7 @@ Install with `pipx` from GitHub (or clone locally into a fresh virtual environme
 
 ```bash
 pipx install git+https://github.com/JayLinton/depmoat.git
+# (Will become `pipx install depmoat` once published to PyPI.)
 ```
 
 Try the three core checks or scan the included [`examples/`](examples/) directory right away:
@@ -181,7 +183,7 @@ DepMoat never hides behind opaque risk scores. Every check evaluates the followi
 | Condition | Verdict | Offline? | Evidence Attached |
 | --- | --- | --- | --- |
 | Matched local allowlist | `PASS` | Yes | Allowlist source path |
-| Matched built-in popular list (151 PyPI, 135 npm packages) | `PASS` | Yes | Ecosystem, normalized name |
+| Matched built-in popular list (151 PyPI, 182 npm packages) | `PASS` | Yes | Ecosystem, normalized name |
 | Not found in PyPI / npm registry | `BLOCK` | No | `registry_exists=False`, closest popular suggestions |
 | Levenshtein edit distance `1` from a popular package | `BLOCK` | Yes | Closest popular package, `edit_distance=1` |
 | Levenshtein edit distance `2` from a popular package (names >= 4 chars) | `WARN` | Yes | Closest popular package, `edit_distance=2` |
@@ -189,7 +191,7 @@ DepMoat never hides behind opaque risk scores. Every check evaluates the followi
 | Registered `< 7` days ago (npm) with `>= 10,000` weekly downloads | `WARN` | No | `age_days`, `weekly_downloads`, threshold (`10,000`) |
 | Registered `< 30` days ago with `< 1,000` or unknown weekly downloads | `WARN` | No | `age_days`, `weekly_downloads`, threshold (`1,000`) |
 | npm latest version defines `preinstall`, `install`, or `postinstall` | `WARN` | No | Exact lifecycle script names, version |
-| Offline cache miss / transient registry lookup failure | `WARN` | Yes | `lookup_error` |
+| Offline cache miss / network timeout or degradation | `WARN` | Yes | `lookup_error` or `degraded_reason`, `network_degraded=True` |
 | Otherwise (exists, >= 30d or established downloads, no install scripts) | `PASS` | No | `age_days`, `weekly_downloads`, cache status |
 
 ### Allowlist Configuration (Bypassing False Positives)
@@ -216,7 +218,7 @@ npm = ["@my-org/design-tokens"]
 ## Privacy & Network Behavior
 
 - **Zero telemetry**: DepMoat collects **no** analytics, usage metrics, crash reports, or user identifiers.
-- **No data uploads**: Only unauthenticated `GET` requests for public package metadata are sent to `pypi.org`, `pypistats.org`, `registry.npmjs.org`, and `api.npmjs.org` (each with explicit timeouts).
+- **No data uploads**: Only unauthenticated `GET` requests for public package metadata are sent to `pypi.org`, `pypistats.org`, `registry.npmjs.org`, `api.npmjs.org`, and `api.deps.dev` (each with explicit timeouts).
 - **Local-only cache**: Responses are cached locally for 24 hours (`~/.cache/depmoat` or `%LOCALAPPDATA%\depmoat\cache`). Use `--offline` for zero network activity or `--no-cache` to bypass the cache.
 
 ---

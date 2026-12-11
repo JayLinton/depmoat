@@ -72,6 +72,7 @@ class PackageMetadata:
     latest_version: str | None = None
     from_cache: bool = False
     lookup_error: str | None = None
+    degraded_reason: str | None = None
 
     def age_days(self, now: datetime) -> int | None:
         if self.created_at is None:
@@ -110,6 +111,7 @@ class CheckResult:
                 "latest_version": self.metadata.latest_version,
                 "from_cache": self.metadata.from_cache,
                 "lookup_error": self.metadata.lookup_error,
+                "degraded_reason": self.metadata.degraded_reason,
             }
         payload: dict[str, Any] = {
             "package": self.package,

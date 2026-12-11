@@ -121,24 +121,31 @@ def evaluate_package(
     metadata: PackageMetadata = registry.fetch_metadata(normalized, ecosystem)
 
     if metadata.lookup_error is not None:
+        err_lower = metadata.lookup_error.lower()
         if metadata.lookup_error == "offline_cache_miss":
             msg = (
                 f"Offline mode: '{normalized}' is not in the built-in popular list or local cache; "
                 "registry existence could not be verified."
             )
             code = "OFFLINE_UNVERIFIED"
+        elif metadata.lookup_error.startswith("network_timeout") or "timed out" in err_lower:
+            msg = (
+                f"Network degradation: registry lookup timed out ({metadata.lookup_error}); "
+                f"could not verify '{normalized}' online (not flagged as malicious)."
+            )
+            code = "NETWORK_DEGRADED_TIMEOUT"
         else:
             msg = (
-                f"Registry lookup failed ({metadata.lookup_error}); "
-                f"cannot verify '{normalized}' online."
+                f"Network degradation: registry lookup failed ({metadata.lookup_error}); "
+                f"could not verify '{normalized}' online (not flagged as malicious)."
             )
-            code = "REGISTRY_UNREACHABLE"
+            code = "NETWORK_DEGRADED"
         reasons.append(
             Reason(
                 code=code,
                 severity=Verdict.WARN,
                 message=msg,
-                evidence={"lookup_error": metadata.lookup_error},
+                evidence={"lookup_error": metadata.lookup_error, "network_degraded": True},
             )
         )
     elif not metadata.exists:
@@ -239,6 +246,19 @@ def evaluate_package(
                         "install_scripts": list(metadata.install_scripts),
                         "version": metadata.latest_version,
                     },
+                )
+            )
+
+        if metadata.degraded_reason is not None:
+            reasons.append(
+                Reason(
+                    code="NETWORK_DEGRADED_METADATA",
+                    severity=Verdict.WARN,
+                    message=(
+                        f"Network degradation: auxiliary metadata lookup failed ({metadata.degraded_reason}); "
+                        "age or download checks are incomplete (not flagged as suspicious)."
+                    ),
+                    evidence={"degraded_reason": metadata.degraded_reason, "network_degraded": True},
                 )
             )
 

@@ -6,7 +6,8 @@ import urllib.error
 from datetime import timezone
 
 from depmoat.cache import FileCache
-from depmoat.models import Ecosystem
+from depmoat.evaluator import evaluate_package
+from depmoat.models import Ecosystem, Verdict
 from depmoat.registry import LiveRegistryClient
 
 
@@ -56,29 +57,38 @@ def test_pypi_parsing_handles_empty_releases_and_pypistats(monkeypatch, tmp_path
     assert meta.created_at.tzinfo == timezone.utc
 
 
-def test_npm_parsing_extracts_scripts_and_downloads(monkeypatch, tmp_path) -> None:
+def test_npm_lightweight_latest_and_deps_dev_parsing(monkeypatch, tmp_path) -> None:
+    requested_urls: list[str] = []
+
     def fake_urlopen(req, timeout=8.0):
         url = req.full_url
-        if "registry.npmjs.org/weird-pkg" in url:
+        requested_urls.append(url)
+        if url == "https://registry.npmjs.org/weird-pkg/latest":
             return _FakeHTTPResponse(
                 200,
                 {
-                    "dist-tags": {"latest": "2.0.0"},
-                    "time": {"created": "2025-02-01T08:30:00.000Z"},
-                    "versions": {
-                        "2.0.0": {
-                            "scripts": {
-                                "test": "jest",
-                                "preinstall": "node setup.js",
-                                "postinstall": "node post.js",
-                            }
-                        }
+                    "name": "weird-pkg",
+                    "version": "2.0.0",
+                    "scripts": {
+                        "test": "jest",
+                        "preinstall": "node setup.js",
+                        "postinstall": "node post.js",
                     },
                 },
             )
-        if "api.npmjs.org/downloads/point/last-week/weird-pkg" in url:
+        if url == "https://api.deps.dev/v3/systems/npm/packages/weird-pkg":
+            return _FakeHTTPResponse(
+                200,
+                {
+                    "versions": [
+                        {"publishedAt": "2025-02-01T08:30:00Z"},
+                        {"publishedAt": "2024-01-15T12:00:00Z"},
+                    ]
+                },
+            )
+        if url == "https://api.npmjs.org/downloads/point/last-week/weird-pkg":
             return _FakeHTTPResponse(200, {"downloads": 180})
-        raise AssertionError(f"Unexpected URL: {url}")
+        raise AssertionError(f"Unexpected URL (should not fetch full packument): {url}")
 
     monkeypatch.setattr("urllib.request.urlopen", fake_urlopen)
     client = LiveRegistryClient(cache=FileCache(cache_dir=tmp_path), use_cache=False)
@@ -87,6 +97,9 @@ def test_npm_parsing_extracts_scripts_and_downloads(monkeypatch, tmp_path) -> No
     assert meta.latest_version == "2.0.0"
     assert meta.weekly_downloads == 180
     assert meta.install_scripts == ("preinstall", "postinstall")
+    assert meta.created_at is not None
+    assert meta.created_at.year == 2024
+    assert "https://registry.npmjs.org/weird-pkg" not in requested_urls
 
 
 def test_404_marks_package_nonexistent(monkeypatch, tmp_path) -> None:
@@ -100,3 +113,34 @@ def test_404_marks_package_nonexistent(monkeypatch, tmp_path) -> None:
     meta = client.fetch_metadata("ghost-pkg-404", Ecosystem.NPM)
     assert meta.exists is False
     assert meta.lookup_error is None
+
+
+def test_timeout_produces_network_degraded_warn_not_block(monkeypatch, tmp_path) -> None:
+    def fake_urlopen(req, timeout=8.0):
+        raise TimeoutError("timed out")
+
+    monkeypatch.setattr("urllib.request.urlopen", fake_urlopen)
+    client = LiveRegistryClient(cache=FileCache(cache_dir=tmp_path), use_cache=False)
+    res = evaluate_package("some-unlisted-npm-pkg", Ecosystem.NPM, client)
+    assert res.verdict == Verdict.WARN
+    assert res.reasons[0].code == "NETWORK_DEGRADED_TIMEOUT"
+    assert res.reasons[0].evidence.get("network_degraded") is True
+
+
+def test_deps_dev_timeout_marks_network_degraded_metadata(monkeypatch, tmp_path) -> None:
+    def fake_urlopen(req, timeout=8.0):
+        url = req.full_url
+        if url.endswith("/latest"):
+            return _FakeHTTPResponse(200, {"version": "1.0.0", "scripts": {}})
+        if "api.deps.dev" in url:
+            raise TimeoutError("timed out")
+        if "api.npmjs.org" in url:
+            return _FakeHTTPResponse(200, {"downloads": 5000})
+        raise AssertionError(f"Unexpected URL: {url}")
+
+    monkeypatch.setattr("urllib.request.urlopen", fake_urlopen)
+    client = LiveRegistryClient(cache=FileCache(cache_dir=tmp_path), use_cache=False)
+    res = evaluate_package("some-unlisted-npm-pkg", Ecosystem.NPM, client)
+    assert res.verdict == Verdict.WARN
+    assert res.reasons[0].code == "NETWORK_DEGRADED_METADATA"
+    assert res.reasons[0].evidence.get("network_degraded") is True
