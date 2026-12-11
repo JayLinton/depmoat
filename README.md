@@ -1,6 +1,6 @@
 # DepMoat
 
-> **Pre-install firewall against AI-hallucinated packages (*slopsquatting*), typosquatting, and suspicious newly registered dependencies.**
+> **A moat between your AI and fake packages.**
 
 ```console
 $ depmoat guard -- pip install requests reqeusts fastapi-gpt-auth-helper
@@ -21,7 +21,7 @@ DepMoat BLOCKED installation due to high-risk package(s). Original command was N
 ```
 
 ```bash
-pipx install depmoat   # or run directly with: uvx depmoat check requests -e pypi
+pipx install git+https://github.com/JayLinton/depmoat.git
 ```
 
 *Read this in [简体中文](README.zh-CN.md).*
@@ -45,15 +45,18 @@ Zero runtime third-party dependencies — Python 3.11+ standard library only.
 
 ## Quick Start
 
-Install with `pipx` (or `pip`), or run from a local checkout:
+Install with `pipx` from GitHub (or clone locally into a fresh virtual environment):
 
 ```bash
-pipx install depmoat
+pipx install git+https://github.com/JayLinton/depmoat.git
 ```
 
-Try scanning the included [`examples/`](examples/) directory right away:
+Try the three core checks or scan the included [`examples/`](examples/) directory right away:
 
 ```bash
+depmoat check fastapi-py --ecosystem pypi
+depmoat check expresss --ecosystem npm
+depmoat check requests --ecosystem pypi
 depmoat scan examples/requirements.txt
 ```
 
@@ -72,8 +75,28 @@ depmoat scan examples
 
 ### 1. `check` — Inspect a single package
 
+```console
+$ depmoat check fastapi-py --ecosystem pypi
+[BLOCK] fastapi-py (pypi)
+  - [NOT_FOUND_IN_REGISTRY] Package 'fastapi-py' does not exist on pypi (suspected AI-hallucinated package / slopsquatting risk).
+    evidence: registry_exists=False, ecosystem=pypi
+  -> Did you mean: fastapi?
+
+$ depmoat check expresss --ecosystem npm
+[BLOCK] expresss (npm)
+  - [TYPOSQUAT_DIST_1] Name 'expresss' is edit distance 1 from popular npm package 'express' (likely typosquatting).
+    evidence: closest_popular=express, edit_distance=1
+  -> Did you mean: express?
+
+$ depmoat check requests --ecosystem pypi
+[PASS] requests (pypi)
+  - [POPULAR_PACKAGE] Matched built-in popular pypi package list (offline verified).
+    evidence: ecosystem=pypi, normalized_name=requests
+```
+
+You can also output machine-readable JSON:
+
 ```bash
-depmoat check requests --ecosystem pypi
 depmoat check @types/node --ecosystem npm --json
 ```
 

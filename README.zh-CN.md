@@ -1,6 +1,6 @@
 # DepMoat
 
-> **AI 编程时代的“幻觉包防火墙”——在 `pip install` / `npm install` 执行前拦截幻觉包（slopsquatting）、仿冒包与高风险新包。**
+> **A moat between your AI and fake packages.** — 在 AI 编程助手与虚假/投毒包之间筑起一道护城河。
 
 ```console
 $ depmoat guard -- pip install requests reqeusts fastapi-gpt-auth-helper
@@ -21,7 +21,7 @@ DepMoat BLOCKED installation due to high-risk package(s). Original command was N
 ```
 
 ```bash
-pipx install depmoat   # 或使用 uvx 直接运行：uvx depmoat check requests -e pypi
+pipx install git+https://github.com/JayLinton/depmoat.git
 ```
 
 *English documentation: [README.md](README.md)*
@@ -45,15 +45,18 @@ AI 编程助手经常编造看似合理的包名（例如 `fastapi-gpt-auth-help
 
 ## 快速开始
 
-通过 `pipx` 安装（或在本地克隆后以开发模式安装）：
+从 GitHub 通过 `pipx` 安装（或在隔离虚拟环境中本地源码安装）：
 
 ```bash
-pipx install depmoat
+pipx install git+https://github.com/JayLinton/depmoat.git
 ```
 
-直接扫描仓库自带的 [`examples/`](examples/) 示例文件体验效果：
+立即运行三条核心拦截演示，或扫描仓库自带的 [`examples/`](examples/) 示例文件：
 
 ```bash
+depmoat check fastapi-py --ecosystem pypi
+depmoat check expresss --ecosystem npm
+depmoat check requests --ecosystem pypi
 depmoat scan examples/requirements.txt
 ```
 
@@ -72,8 +75,28 @@ depmoat scan examples
 
 ### 1. `check` — 检查单个包
 
+```console
+$ depmoat check fastapi-py --ecosystem pypi
+[BLOCK] fastapi-py (pypi)
+  - [NOT_FOUND_IN_REGISTRY] Package 'fastapi-py' does not exist on pypi (suspected AI-hallucinated package / slopsquatting risk).
+    evidence: registry_exists=False, ecosystem=pypi
+  -> Did you mean: fastapi?
+
+$ depmoat check expresss --ecosystem npm
+[BLOCK] expresss (npm)
+  - [TYPOSQUAT_DIST_1] Name 'expresss' is edit distance 1 from popular npm package 'express' (likely typosquatting).
+    evidence: closest_popular=express, edit_distance=1
+  -> Did you mean: express?
+
+$ depmoat check requests --ecosystem pypi
+[PASS] requests (pypi)
+  - [POPULAR_PACKAGE] Matched built-in popular pypi package list (offline verified).
+    evidence: ecosystem=pypi, normalized_name=requests
+```
+
+也支持结构化 JSON 输出：
+
 ```bash
-depmoat check requests --ecosystem pypi
 depmoat check @types/node --ecosystem npm --json
 ```
 

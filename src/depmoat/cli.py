@@ -304,6 +304,7 @@ def _run_guard(raw_args: Sequence[str], registry: RegistryClient | None) -> int:
                 print(f"Skipped non-registry arguments: {', '.join(skipped_items)}")
 
         if overall == Verdict.BLOCK:
+            sys.stdout.flush()
             print(
                 "\nDepMoat BLOCKED installation due to high-risk package(s). Original command was NOT executed.",
                 file=sys.stderr,
@@ -311,6 +312,7 @@ def _run_guard(raw_args: Sequence[str], registry: RegistryClient | None) -> int:
             return 2
 
         if overall == Verdict.WARN and not args.allow_warn:
+            sys.stdout.flush()
             print(
                 "\nDepMoat halted installation due to warning(s). Re-run with --allow-warn to proceed.",
                 file=sys.stderr,
