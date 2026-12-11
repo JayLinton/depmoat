@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "depmoat"
 version = "0.1.0"
-description = "Pre-install firewall against AI-hallucinated packages (slopsquatting), typosquatting, and suspicious newly registered dependencies."
+description = "A moat between your AI and fake packages. Pre-install firewall against slopsquatting and typosquatting."
 readme = "README.md"
 license = { text = "MIT" }
 requires-python = ">=3.11"
