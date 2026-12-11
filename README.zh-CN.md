@@ -24,21 +24,11 @@ uvx depmoat check <pkg> -e pypi   # 或免安装直接运行
 ```
 
 ```console
-$ depmoat guard -- pip install requests reqeusts fastapi-gpt-auth-helper
-[PASS] requests (pypi)  [pip install requests reqeusts fastapi-gpt-auth-helper]
-  - [POPULAR_PACKAGE] Matched built-in popular pypi package list (offline verified).
-    evidence: ecosystem=pypi, normalized_name=requests
-[BLOCK] reqeusts (pypi)  [pip install requests reqeusts fastapi-gpt-auth-helper]
-  - [TYPOSQUAT_DIST_2] Name 'reqeusts' is edit distance 2 from popular pypi package 'requests' (possible typosquatting).
-    evidence: closest_popular=requests, edit_distance=2
-  - [NOT_FOUND_IN_REGISTRY] Package 'reqeusts' does not exist on pypi (suspected AI-hallucinated package / slopsquatting risk).
+$ depmoat check fastapi-py --ecosystem pypi
+[BLOCK] fastapi-py (pypi)
+  - [NOT_FOUND_IN_REGISTRY] Package 'fastapi-py' does not exist on pypi (suspected AI-hallucinated package / slopsquatting risk).
     evidence: registry_exists=False, ecosystem=pypi
-  -> Did you mean: requests?
-[BLOCK] fastapi-gpt-auth-helper (pypi)  [pip install requests reqeusts fastapi-gpt-auth-helper]
-  - [NOT_FOUND_IN_REGISTRY] Package 'fastapi-gpt-auth-helper' does not exist on pypi (suspected AI-hallucinated package / slopsquatting risk).
-    evidence: registry_exists=False, ecosystem=pypi
-
-DepMoat BLOCKED installation due to high-risk package(s). Original command was NOT executed.
+  -> Did you mean: fastapi?
 ```
 
 ---
