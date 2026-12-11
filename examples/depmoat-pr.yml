@@ -1,0 +1,58 @@
+# Copy this workflow to `.github/workflows/depmoat.yml` in your repository
+# to block AI-hallucinated or typosquatted dependencies in pull requests.
+
+name: DepMoat Dependency Gate
+
+on:
+  pull_request:
+    paths:
+      - "**/requirements*.txt"
+      - "**/package.json"
+      - "**/pyproject.toml"
+
+jobs:
+  depmoat-scan:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+
+    steps:
+      - name: Checkout PR
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install DepMoat
+        run: pip install depmoat
+
+      - name: Scan changed dependency manifests
+        shell: bash
+        run: |
+          set -euo pipefail
+          BASE_SHA="${{ github.event.pull_request.base.sha }}"
+          HEAD_SHA="${{ github.event.pull_request.head.sha }}"
+          mapfile -t CHANGED_FILES < <(
+            git diff --name-only --diff-filter=AM "$BASE_SHA" "$HEAD_SHA" -- \
+              '**/requirements*.txt' 'requirements*.txt' \
+              '**/package.json' 'package.json' \
+              '**/pyproject.toml' 'pyproject.toml'
+          )
+
+          if [ "${#CHANGED_FILES[@]}" -eq 0 ]; then
+            echo "No modified dependency manifests found."
+            exit 0
+          fi
+
+          FAILED=0
+          for file in "${CHANGED_FILES[@]}"; do
+            echo "=== Scanning $file ==="
+            if ! depmoat scan "$file"; then
+              FAILED=1
+            fi
+          done
+          exit "$FAILED"

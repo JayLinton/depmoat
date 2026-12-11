@@ -1,0 +1,8 @@
+# Real popular package (PASS)
+requests>=2.31.0
+
+# Typosquatting package: edit distance 2 from 'requests' + nonexistent (BLOCK)
+reqeusts>=2.31.0
+
+# Nonexistent AI-hallucinated package (BLOCK)
+fastapi-gpt-auth-helper>=0.1.0

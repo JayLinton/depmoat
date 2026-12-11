@@ -1,0 +1,12 @@
+{
+  "name": "depmoat-demo-app",
+  "version": "0.1.0",
+  "private": true,
+  "dependencies": {
+    "chalk": "^5.3.0",
+    "expresss": "^4.19.0"
+  },
+  "devDependencies": {
+    "next-ai-middleware-sdk": "^0.1.0"
+  }
+}

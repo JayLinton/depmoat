@@ -1,0 +1,9 @@
+[project]
+name = "depmoat-demo-python"
+version = "0.1.0"
+requires-python = ">=3.11"
+dependencies = [
+  "pydantic>=2.0",
+  "numpyy>=1.26.0",
+  "langchain-slop-agent>=0.1.0",
+]
