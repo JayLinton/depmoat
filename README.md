@@ -23,12 +23,10 @@ pipx install depmoat              # isolated global install
 uvx depmoat check <pkg> -e pypi   # or zero-install trial
 ```
 
-```console
-$ depmoat check fastapi-py --ecosystem pypi
-[BLOCK] fastapi-py (pypi)
-  - [NOT_FOUND_IN_REGISTRY] Package 'fastapi-py' does not exist on pypi (suspected AI-hallucinated package / slopsquatting risk).
-    evidence: registry_exists=False, ecosystem=pypi
-  -> Did you mean: fastapi?
+**Or copy-paste this prompt to your AI coding agent** (Claude Code, Cursor, Codex, etc.) to install and enable DepMoat automatically:
+
+```text
+Install depmoat (`pipx install depmoat`, or use `uvx depmoat`), run `depmoat scan .` to audit existing dependencies in this repo, and check all new Python/npm packages with `depmoat guard --exec -- <install command>` before installing them. If this is Claude Code, also wire `hooks/claude_code_hook.py` into PreToolUse for Bash.
 ```
 
 ---
@@ -86,12 +84,6 @@ Or scan the sample manifests in [`examples/`](examples/) (`requirements.txt`, `p
 
 ```bash
 depmoat scan examples
-```
-
-**Or copy-paste this prompt to your AI coding agent** (Claude Code, Cursor, Codex, etc.) to install and enable DepMoat automatically:
-
-```text
-Install depmoat (`pipx install depmoat`, or use `uvx depmoat`), run `depmoat scan .` to audit existing dependencies in this repo, and check all new Python/npm packages with `depmoat guard --exec -- <install command>` before installing them. If this is Claude Code, also wire `hooks/claude_code_hook.py` into PreToolUse for Bash.
 ```
 
 ---

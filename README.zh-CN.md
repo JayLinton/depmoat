@@ -23,12 +23,10 @@ pipx install depmoat              # 隔离全局安装
 uvx depmoat check <pkg> -e pypi   # 或免安装直接运行
 ```
 
-```console
-$ depmoat check fastapi-py --ecosystem pypi
-[BLOCK] fastapi-py (pypi)
-  - [NOT_FOUND_IN_REGISTRY] Package 'fastapi-py' does not exist on pypi (suspected AI-hallucinated package / slopsquatting risk).
-    evidence: registry_exists=False, ecosystem=pypi
-  -> Did you mean: fastapi?
+**或者直接把这段 Prompt 发给你的 AI 编程助手**（Claude Code / Cursor / Codex 等），让它自动装好并启用防护：
+
+```text
+帮我安装 depmoat（优先 `pipx install depmoat`，或使用 `uvx depmoat`），先对当前仓库运行 `depmoat scan .` 检查现有依赖；后续安装任何 Python / npm 新包前，都先通过 `depmoat guard --exec -- <安装命令>` 校验。如果你在 Claude Code 中运行，也请帮我把 `hooks/claude_code_hook.py` 配置到 Bash 的 PreToolUse hook。
 ```
 
 ---
@@ -86,12 +84,6 @@ uvx depmoat check requests --ecosystem pypi
 
 ```bash
 depmoat scan examples
-```
-
-**或者直接把这段 Prompt 发给你的 AI 编程助手**（Claude Code / Cursor / Codex 等），让它自动装好并启用防护：
-
-```text
-帮我安装 depmoat（优先 `pipx install depmoat`，或使用 `uvx depmoat`），先对当前仓库运行 `depmoat scan .` 检查现有依赖；后续安装任何 Python / npm 新包前，都先通过 `depmoat guard --exec -- <安装命令>` 校验。如果你在 Claude Code 中运行，也请帮我把 `hooks/claude_code_hook.py` 配置到 Bash 的 PreToolUse hook。
 ```
 
 ---
