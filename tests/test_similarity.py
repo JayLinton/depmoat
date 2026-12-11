@@ -45,7 +45,8 @@ def test_typosquat_matching_and_short_name_guard() -> None:
     dist2 = find_typosquat_matches("reqeusts", Ecosystem.PYPI)
     assert dist2 and dist2[0].target == "requests" and dist2[0].distance == 2
 
-    # Short 2-char names like 'ai' should not collide at distance 2 with 'ws' or 'pg'
+    # Ultra-short 2-char names should not collide falsely with unrelated 2-char/4-char names
+    assert find_typosquat_matches("ms", Ecosystem.NPM, max_distance=2) == []
     assert find_typosquat_matches("ai", Ecosystem.NPM, max_distance=2) == []
 
 

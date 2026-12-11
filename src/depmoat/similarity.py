@@ -54,8 +54,10 @@ def find_typosquat_matches(
 ) -> list[SimilarityMatch]:
     """Find popular packages within ``max_distance`` Levenshtein edits of ``name``.
 
-    To avoid spurious distance-2 collisions for very short names (e.g. ``ai`` vs ``chai``
-    or ``ws``), distance-2 matches require ``min(len(normalized), len(popular)) >= 4``.
+    To avoid spurious collisions on ultra-short package names (e.g. ``ms`` vs ``qs``/``ws``
+    at distance 1, or ``ai`` vs ``chai`` at distance 2):
+    - distance-1 matches require ``min(len(normalized), len(popular)) >= 3``
+    - distance-2 matches require ``min(len(normalized), len(popular)) >= 4``
     """
     normalized = normalize_package_name(name, ecosystem)
     popular = get_popular_packages(ecosystem)
@@ -68,6 +70,8 @@ def find_typosquat_matches(
             continue
         dist = levenshtein_distance(normalized, candidate)
         if 1 <= dist <= max_distance:
+            if dist == 1 and min(len(normalized), len(candidate)) < 3:
+                continue
             if dist == 2 and min(len(normalized), len(candidate)) < 4:
                 continue
             matches.append(SimilarityMatch(target=candidate, distance=dist))
