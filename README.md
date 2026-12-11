@@ -1,6 +1,27 @@
+<div align="center">
+
 # DepMoat
 
-> **A moat between your AI and fake packages.**
+### A moat between your AI and fake packages.
+
+Pre-install firewall that blocks **AI-hallucinated packages (*slopsquatting*)**, **typosquatting**, and **suspicious newly registered dependencies** before `pip install` or `npm install` ever executes.
+
+[![PyPI version](https://img.shields.io/pypi/v/depmoat?color=blue&label=PyPI)](https://pypi.org/project/depmoat/)
+[![Python versions](https://img.shields.io/pypi/pyversions/depmoat?label=Python)](https://pypi.org/project/depmoat/)
+[![CI](https://github.com/JayLinton/depmoat/actions/workflows/ci.yml/badge.svg)](https://github.com/JayLinton/depmoat/actions/workflows/ci.yml)
+[![Runtime Dependencies](https://img.shields.io/badge/runtime%20deps-0%20(stdlib%20only)-brightgreen)](pyproject.toml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
+
+[Quick Start](#quick-start) · [How It Works](#how-it-works) · [Usage](#three-usage-modes) · [Claude Code Hook](#claude-code-pretooluse-hook) · [Verdict Rules](#verdict-rules) · [简体中文](README.zh-CN.md)
+
+</div>
+
+---
+
+```bash
+pipx install depmoat          # isolated global install
+uvx depmoat check <pkg> -e pypi   # or zero-install trial
+```
 
 ```console
 $ depmoat guard -- pip install requests reqeusts fastapi-gpt-auth-helper
@@ -20,53 +41,61 @@ $ depmoat guard -- pip install requests reqeusts fastapi-gpt-auth-helper
 DepMoat BLOCKED installation due to high-risk package(s). Original command was NOT executed.
 ```
 
-```bash
-pipx install depmoat
-# Or try without installing:
-uvx depmoat check requests --ecosystem pypi
-```
+---
 
-*Read this in [简体中文](README.zh-CN.md).*
+## Why DepMoat?
+
+AI coding assistants regularly invent plausible-sounding package names (`fastapi-gpt-auth-helper`) or slip one-letter typos (`reqeusts`, `expresss`). Attackers monitor common LLM hallucinations, register those exact names on PyPI or npm, and attach malicious `setup.py` or `postinstall` scripts that execute the instant you install them—a supply-chain attack known as **slopsquatting**.
+
+**DepMoat** gives both humans and AI agents a deterministic gate before any install script runs:
+
+| Threat Class | What DepMoat Checks | Action |
+| --- | --- | --- |
+| **AI Hallucinations (Slopsquatting)** | Package missing (`404`) from PyPI or npm | `BLOCK` + `"Did you mean?"` suggestions |
+| **Typosquatting** | Levenshtein distance `1` (`BLOCK`) or `2` (`WARN`) from curated popular lists (151 PyPI, 182 npm) | `BLOCK` / `WARN` (works offline) |
+| **Risky New / Scripted Packages** | Registered `< 7` days ago (`BLOCK`), `< 30` days with low/unknown downloads (`WARN`), or npm `preinstall`/`install`/`postinstall` scripts (`WARN`) | `BLOCK` / `WARN` with raw evidence |
+| **Zero-Dependency Runtime** | Python 3.11+ standard library only (`0` third-party packages), 24h local cache, `--offline` mode | Fast `pipx` / `uvx` startup |
 
 ---
 
-## Why DepMoat? (What is Slopsquatting?)
+## How It Works
 
-AI coding assistants frequently hallucinate plausible-sounding package names (e.g., `fastapi-gpt-auth-helper`) or slip subtle typos (e.g., `reqeusts`, `expresss`). Attackers monitor common LLM hallucinations, register those exact package names on PyPI or npm, and attach malicious `setup.py` / `postinstall` scripts that run the moment `pip install` or `npm install` executes.
+```mermaid
+flowchart LR
+    A["AI Agent / Terminal / CI PR"] --> B["DepMoat Gate"]
+    B --> C{"Allowlist or Popular List?"}
+    C -- Yes --> P["PASS (Offline)"]
+    C -- No --> D["Edit Distance + Lightweight Registry Check"]
+    D --> E{"Risk Found?"}
+    E -- "404 / Dist=1 / Age < 7d" --> BL["BLOCK (Exit 2 + Suggestions)"]
+    E -- "Dist=2 / Scripts / New / Net Degraded" --> W["WARN (Exit 1 unless --allow-warn)"]
+    E -- Clean --> OK["PASS (Exit 0 -> Safe to Execute)"]
+```
 
-**DepMoat** sits in front of package installation and CI merges to intercept three classes of risk before any code runs:
-1. **Nonexistent / AI-hallucinated packages** (potential slopsquatting targets)
-2. **Typosquatting** packages within Levenshtein edit distance 1–2 of widely used packages
-3. **Newly registered or low-adoption packages** and npm packages carrying lifecycle install scripts (`preinstall`, `install`, `postinstall`)
-
-Every verdict returns **concrete evidence** (registration age, weekly downloads, edit distance, script names) and **"Did you mean?"** suggestions so both humans and AI agents can self-correct.
-
-Zero runtime third-party dependencies — Python 3.11+ standard library only.
+Every verdict outputs **raw evidence** (registration age, weekly downloads, edit distance, lifecycle script names) rather than opaque black-box scores—so developers can audit quickly and AI agents can self-correct on the next turn.
 
 ---
 
 ## Quick Start
 
-Install in an isolated environment with `pipx`, or try without installing via `uvx`:
+Install globally in an isolated environment with `pipx`, or run directly without installing via `uvx`:
 
 ```bash
 pipx install depmoat
 ```
 
-Zero-install trial with `uvx`:
+Try it immediately with `uvx`:
 
 ```bash
 uvx depmoat check fastapi-py --ecosystem pypi
+uvx depmoat check expresss --ecosystem npm
 uvx depmoat check requests --ecosystem pypi
 ```
 
-Try the three core checks or scan the included [`examples/`](examples/) directory right away:
+Or scan the sample manifests in [`examples/`](examples/) (`requirements.txt`, `package.json`, `pyproject.toml`):
 
 ```bash
-depmoat check fastapi-py --ecosystem pypi
-depmoat check expresss --ecosystem npm
-depmoat check requests --ecosystem pypi
-depmoat scan examples/requirements.txt
+depmoat scan examples
 ```
 
 ---
@@ -94,23 +123,55 @@ $ depmoat check requests --ecosystem pypi
     evidence: ecosystem=pypi, normalized_name=requests
 ```
 
-You can also output machine-readable JSON:
+<details>
+<summary>View structured <code>--json</code> output example</summary>
 
-```bash
-depmoat check @types/node --ecosystem npm --json
+```console
+$ depmoat check fastapi-py --ecosystem pypi --json
+{
+  "package": "fastapi-py",
+  "normalized_name": "fastapi-py",
+  "ecosystem": "pypi",
+  "verdict": "BLOCK",
+  "reasons": [
+    {
+      "code": "NOT_FOUND_IN_REGISTRY",
+      "severity": "BLOCK",
+      "message": "Package 'fastapi-py' does not exist on pypi (suspected AI-hallucinated package / slopsquatting risk).",
+      "evidence": {
+        "registry_exists": false,
+        "ecosystem": "pypi",
+        "suggestions": [
+          "fastapi"
+        ]
+      }
+    }
+  ],
+  "suggestions": [
+    "fastapi"
+  ],
+  "metadata": {
+    "exists": false,
+    "created_at": null,
+    "age_days": null,
+    "weekly_downloads": null,
+    "install_scripts": [],
+    "latest_version": null,
+    "from_cache": false,
+    "lookup_error": null,
+    "degraded_reason": null
+  }
+}
 ```
 
-Common flags across `check`, `scan`, and `guard`:
-- `--json`: emit structured JSON for scripts and agents
-- `--no-cache`: bypass the local 24-hour metadata cache
-- `--offline`: make zero network calls (uses built-in popular lists and local cache)
-- `--allowlist <path>`: specify a custom allowlist file
+</details>
 
-Exit codes for `check`: `0` (`PASS`), `1` (`WARN`, or `0` with `--allow-warn`), `2` (`BLOCK`).
+### 2. `scan` — Audit dependency manifests locally or in CI
 
-### 2. `scan` — Audit dependency manifests in CI or locally
-
-Scans `requirements.txt` (including `requirements-*.txt` / `requirements/*.txt`), `package.json` (`dependencies` + `devDependencies`), and `pyproject.toml` (PEP 621, PEP 735 `[dependency-groups]`, and Poetry sections):
+Automatically discovers and parses:
+- `requirements.txt` (`requirements-*.txt`, `requirements/*.txt`)
+- `package.json` (`dependencies` + `devDependencies`)
+- `pyproject.toml` (PEP 621 `[project]`, PEP 735 `[dependency-groups]`, and Poetry sections)
 
 ```bash
 depmoat scan .
@@ -118,35 +179,60 @@ depmoat scan examples/package.json --json
 depmoat scan . --fail-on-warn
 ```
 
-Exit codes for `scan`: `2` if any dependency is `BLOCK`; `1` if `--fail-on-warn` is passed and any dependency is `WARN`; otherwise `0`.
+<details>
+<summary>View real <code>depmoat scan examples/requirements.txt</code> output</summary>
+
+```console
+$ depmoat scan examples/requirements.txt
+Scanned 1 file(s), 3 package(s):
+[PASS] requests (pypi)  [examples\requirements.txt:2]
+  - [POPULAR_PACKAGE] Matched built-in popular pypi package list (offline verified).
+    evidence: ecosystem=pypi, normalized_name=requests
+[BLOCK] reqeusts (pypi)  [examples\requirements.txt:5]
+  - [TYPOSQUAT_DIST_2] Name 'reqeusts' is edit distance 2 from popular pypi package 'requests' (possible typosquatting).
+    evidence: closest_popular=requests, edit_distance=2
+  - [NOT_FOUND_IN_REGISTRY] Package 'reqeusts' does not exist on pypi (suspected AI-hallucinated package / slopsquatting risk).
+    evidence: registry_exists=False, ecosystem=pypi
+  -> Did you mean: requests?
+[BLOCK] fastapi-gpt-auth-helper (pypi)  [examples\requirements.txt:8]
+  - [NOT_FOUND_IN_REGISTRY] Package 'fastapi-gpt-auth-helper' does not exist on pypi (suspected AI-hallucinated package / slopsquatting risk).
+    evidence: registry_exists=False, ecosystem=pypi
+
+Summary: 1 PASS, 0 WARN, 2 BLOCK
+```
+
+</details>
 
 ### 3. `guard` — Gate an install command before execution
 
-Supports `pip`, `pip3`, `python -m pip`, `uv pip`, `uv add`, `poetry add`, `pipx`, `npm`, `yarn`, `pnpm`, and `bun`. Correctly handles version specifiers, extras (`requests[security]`), scoped npm packages (`@types/node`), and package-manager flags while skipping URLs, local paths, and `-r` file references.
+Supports `pip`, `pip3`, `python -m pip`, `uv pip`, `uv add`, `poetry add`, `pipx`, `npm`, `yarn`, `pnpm`, and `bun`. Handles version specifiers, extras (`requests[security]`), scoped packages (`@types/node`), and CLI flags while skipping URLs, local paths, and `-r` file references.
 
 ```bash
-# Dry-run check (does not execute the install command)
+# Dry-run check (never runs the wrapped command)
 depmoat guard -- pip install requests[security]==2.31.0
 
-# Execute only if all checks PASS
+# Execute only when all packages PASS
 depmoat guard --exec -- npm install @types/node@^20 zod
 
-# Allow execution when only WARN verdicts occur (BLOCK still aborts)
+# Proceed when only WARN verdicts occur (BLOCK always aborts)
 depmoat guard --exec --allow-warn -- npm install <pkg>
 ```
 
-Exit codes for `guard`:
-- `BLOCK` present: **never executes**, exits `2`
-- `WARN` only (without `--allow-warn`): **never executes**, exits `1`
-- `PASS` (or `WARN` with `--allow-warn`): exits `0` (or runs the command and returns its exit code when `--exec` is set)
+### Exit Codes & Common Flags
+
+| Command | `PASS` | `WARN` | `BLOCK` | Common Flags |
+| --- | --- | --- | --- | --- |
+| `check` | `0` | `1` (`0` with `--allow-warn`) | `2` | `--json` · `--no-cache` · `--offline` · `--allowlist <path>` |
+| `scan` | `0` | `0` (`1` with `--fail-on-warn`) | `2` | `--json` · `--no-cache` · `--offline` · `--allowlist <path>` |
+| `guard` | `0` | `1` (`0` with `--allow-warn`) | `2` | `--exec` · `--allow-warn` · `--json` · `--offline` · `--no-cache` |
 
 ---
 
-## Claude Code Hook & GitHub Actions
+## Integrations
 
 ### Claude Code `PreToolUse` Hook
 
-[`hooks/claude_code_hook.py`](hooks/claude_code_hook.py) reads Claude Code's `PreToolUse` JSON from `stdin`. When the agent attempts a `Bash` install command containing a `BLOCK` package, it exits with code `2` and writes the reasons and suggestions to `stderr` so Claude Code blocks execution and receives actionable feedback to fix the package name.
+[`hooks/claude_code_hook.py`](hooks/claude_code_hook.py) intercepts `Bash` tool calls before execution. If an install command contains a `BLOCK` package, it exits with code `2` and writes the evidence + `"Did you mean?"` suggestions to `stderr`, allowing Claude Code to self-correct automatically.
 
 Add to `~/.claude/settings.json` (or `.claude/settings.json`):
 
@@ -170,42 +256,22 @@ Add to `~/.claude/settings.json` (or `.claude/settings.json`):
 
 ### GitHub Actions PR Gate
 
-Copy [`examples/depmoat-pr.yml`](examples/depmoat-pr.yml) to `.github/workflows/depmoat.yml` in your repository to automatically run `depmoat scan` on modified `requirements*.txt`, `package.json`, and `pyproject.toml` files in pull requests and fail the check if any `BLOCK` is found.
-
----
-
-## Verdict Rules (Transparent & Deterministic)
-
-DepMoat never hides behind opaque risk scores. Every check evaluates the following rules and attaches raw evidence; the highest-severity verdict wins (`BLOCK > WARN > PASS`):
-
-| Condition | Verdict | Offline? | Evidence Attached |
-| --- | --- | --- | --- |
-| Matched local allowlist | `PASS` | Yes | Allowlist source path |
-| Matched built-in popular list (151 PyPI, 182 npm packages) | `PASS` | Yes | Ecosystem, normalized name |
-| Not found in PyPI / npm registry | `BLOCK` | No | `registry_exists=False`, closest popular suggestions |
-| Levenshtein edit distance `1` from a popular package | `BLOCK` | Yes | Closest popular package, `edit_distance=1` |
-| Levenshtein edit distance `2` from a popular package (names >= 4 chars) | `WARN` | Yes | Closest popular package, `edit_distance=2` |
-| Registered `< 7` days ago | `BLOCK` | No | `age_days`, `created_at`, `weekly_downloads` |
-| Registered `< 7` days ago (npm) with `>= 10,000` weekly downloads | `WARN` | No | `age_days`, `weekly_downloads`, threshold (`10,000`) |
-| Registered `< 30` days ago with `< 1,000` or unknown weekly downloads | `WARN` | No | `age_days`, `weekly_downloads`, threshold (`1,000`) |
-| npm latest version defines `preinstall`, `install`, or `postinstall` | `WARN` | No | Exact lifecycle script names, version |
-| Offline cache miss / network timeout or degradation | `WARN` | Yes | `lookup_error` or `degraded_reason`, `network_degraded=True` |
-| Otherwise (exists, >= 30d or established downloads, no install scripts) | `PASS` | No | `age_days`, `weekly_downloads`, cache status |
+Copy [`examples/depmoat-pr.yml`](examples/depmoat-pr.yml) to `.github/workflows/depmoat.yml` in your repository to automatically run `depmoat scan` on modified `requirements*.txt`, `package.json`, and `pyproject.toml` files in pull requests.
 
 ### Allowlist Configuration (Bypassing False Positives)
 
-If you depend on an internal package or a trusted brand-new release, create `.depmoat.json`, `.depmoat.toml`, or add `[tool.depmoat]` to `pyproject.toml`:
+For internal private packages or trusted brand-new releases, create `.depmoat.json`, `.depmoat.toml`, or configure `[tool.depmoat.allowlist]` in `pyproject.toml`:
 
-**`.depmoat.json`**
 ```json
+// .depmoat.json
 {
   "pypi": ["my-internal-sdk", "brand-new-trusted-pkg"],
   "npm": ["@my-org/design-tokens"]
 }
 ```
 
-**`pyproject.toml`**
 ```toml
+# pyproject.toml
 [tool.depmoat.allowlist]
 pypi = ["my-internal-sdk"]
 npm = ["@my-org/design-tokens"]
@@ -213,10 +279,30 @@ npm = ["@my-org/design-tokens"]
 
 ---
 
+## Verdict Rules
+
+Rules are evaluated deterministically and transparently; the highest-severity verdict wins (`BLOCK > WARN > PASS`):
+
+| Condition | Verdict | Offline? | Evidence Attached |
+| --- | --- | --- | --- |
+| Matched local allowlist | `PASS` | Yes | Allowlist source path |
+| Matched built-in popular list (151 PyPI, 182 npm packages) | `PASS` | Yes | Ecosystem, normalized name |
+| Not found in PyPI / npm registry | `BLOCK` | No | `registry_exists=False`, closest popular suggestions |
+| Levenshtein edit distance `1` from a popular package (min len `>= 3`) | `BLOCK` | Yes | Closest popular package, `edit_distance=1` |
+| Levenshtein edit distance `2` from a popular package (min len `>= 4`) | `WARN` | Yes | Closest popular package, `edit_distance=2` |
+| Registered `< 7` days ago | `BLOCK` | No | `age_days`, `created_at`, `weekly_downloads` |
+| Registered `< 7` days ago (npm) with `>= 10,000` weekly downloads | `WARN` | No | `age_days`, `weekly_downloads`, threshold (`10,000`) |
+| Registered `< 30` days ago with `< 1,000` or unknown weekly downloads | `WARN` | No | `age_days`, `weekly_downloads`, threshold (`1,000`) |
+| npm latest version defines `preinstall`, `install`, or `postinstall` | `WARN` | No | Exact lifecycle script names, version |
+| Offline cache miss / network timeout or API rate limit | `WARN` | Yes | `lookup_error` or `degraded_reason`, `network_degraded=True` |
+| Established clean package | `PASS` | No | `age_days`, `weekly_downloads`, cache status |
+
+---
+
 ## Privacy & Network Behavior
 
 - **Zero telemetry**: DepMoat collects **no** analytics, usage metrics, crash reports, or user identifiers.
-- **No data uploads**: Only unauthenticated `GET` requests for public package metadata are sent to `pypi.org`, `pypistats.org`, `registry.npmjs.org`, `api.npmjs.org`, and `api.deps.dev` (each with explicit timeouts).
+- **Public read-only queries only**: Only unauthenticated `GET` requests for package metadata are sent to `pypi.org`, `pypistats.org`, `registry.npmjs.org`, `api.npmjs.org`, and `api.deps.dev` (with explicit timeouts).
 - **Local-only cache**: Responses are cached locally for 24 hours (`~/.cache/depmoat` or `%LOCALAPPDATA%\depmoat\cache`). Use `--offline` for zero network activity or `--no-cache` to bypass the cache.
 
 ---
@@ -224,24 +310,23 @@ npm = ["@my-org/design-tokens"]
 ## Limitations
 
 DepMoat is a **pre-install heuristic firewall**, not a complete software supply-chain security program:
-- **Does not replace** lockfiles (`package-lock.json`, `uv.lock`, `poetry.lock`), cryptographic hash pinning (`pip install --require-hashes`), CVE/vulnerability scanners (`pip-audit`, `npm audit`), or human code review.
-- **Legitimate new packages**: Brand-new open-source releases (< 7 or < 30 days old) may be flagged as `BLOCK` or `WARN`. Use `--allow-warn` or a project allowlist after verifying the package author and repository.
-- **Compromised existing packages**: A mature package whose maintainer account was hijacked after months/years of existence will pass age checks; inspect diffs and lockfiles for existing dependencies.
-- **Private registries**: `--extra-index-url` or custom private npm registries are not queried; add private packages to your local allowlist.
+- **Does not replace** lockfiles (`package-lock.json`, `uv.lock`, `poetry.lock`), cryptographic hash pinning (`pip install --require-hashes`), CVE scanners (`pip-audit`, `npm audit`), or human code review.
+- **Legitimate new packages**: Brand-new open-source releases (`< 7` or `< 30` days old) may trigger `BLOCK` or `WARN`. Verify the author/repository and use `--allow-warn` or a local allowlist.
+- **Compromised existing packages**: Mature packages whose maintainer accounts are hijacked after months or years will pass age checks; inspect lockfile diffs and release provenance.
+- **Private registries**: `--extra-index-url` and private npm registries are not queried automatically; add private package names to your allowlist.
 
 ---
 
 ## Roadmap
 
-- Support reading lockfiles (`package-lock.json`, `pnpm-lock.yaml`, `uv.lock`, `poetry.lock`)
-- Optional maintainer / repository provenance checks (GitHub repository existence & release tag verification)
+- Lockfile scanning (`package-lock.json`, `pnpm-lock.yaml`, `uv.lock`, `poetry.lock`)
+- Optional repository / release provenance checks
 - Pre-commit hook integration and SARIF output for GitHub Code Scanning
-- Expanded popular package lists refreshed reproducibly from public registry datasets
+- Reproducibly refreshed popular package lists from public registry datasets
 
 ---
 
-## Contributing
+## Contributing & License
 
-Contributions are welcome! See [CONTRIBUTING.md](CONTRIBUTING.md) for local setup, running the offline pytest suite, and coding guidelines.
-
-Licensed under the [MIT License](LICENSE).
+Contributions are welcome — see [CONTRIBUTING.md](CONTRIBUTING.md) for local setup and offline testing instructions.  
+Released under the [MIT License](LICENSE).
