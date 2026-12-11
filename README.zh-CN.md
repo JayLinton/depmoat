@@ -88,6 +88,12 @@ uvx depmoat check requests --ecosystem pypi
 depmoat scan examples
 ```
 
+**或者直接把这段 Prompt 发给你的 AI 编程助手**（Claude Code / Cursor / Codex 等），让它自动装好并启用防护：
+
+```text
+帮我安装 depmoat（优先 `pipx install depmoat`，或使用 `uvx depmoat`），先对当前仓库运行 `depmoat scan .` 检查现有依赖；后续安装任何 Python / npm 新包前，都先通过 `depmoat guard --exec -- <安装命令>` 校验。如果你在 Claude Code 中运行，也请帮我把 `hooks/claude_code_hook.py` 配置到 Bash 的 PreToolUse hook。
+```
+
 ---
 
 ## 三种核心用法
@@ -206,6 +212,26 @@ depmoat guard --exec -- npm install @types/node@^20 zod
 
 # 仅存在 WARN 时，显式加 --allow-warn 才放行（BLOCK 始终强制阻断）
 depmoat guard --exec --allow-warn -- npm install <pkg>
+```
+
+多包混合安装时的完整拦截输出示例：
+
+```console
+$ depmoat guard -- pip install requests reqeusts fastapi-gpt-auth-helper
+[PASS] requests (pypi)  [pip install requests reqeusts fastapi-gpt-auth-helper]
+  - [POPULAR_PACKAGE] Matched built-in popular pypi package list (offline verified).
+    evidence: ecosystem=pypi, normalized_name=requests
+[BLOCK] reqeusts (pypi)  [pip install requests reqeusts fastapi-gpt-auth-helper]
+  - [TYPOSQUAT_DIST_2] Name 'reqeusts' is edit distance 2 from popular pypi package 'requests' (possible typosquatting).
+    evidence: closest_popular=requests, edit_distance=2
+  - [NOT_FOUND_IN_REGISTRY] Package 'reqeusts' does not exist on pypi (suspected AI-hallucinated package / slopsquatting risk).
+    evidence: registry_exists=False, ecosystem=pypi
+  -> Did you mean: requests?
+[BLOCK] fastapi-gpt-auth-helper (pypi)  [pip install requests reqeusts fastapi-gpt-auth-helper]
+  - [NOT_FOUND_IN_REGISTRY] Package 'fastapi-gpt-auth-helper' does not exist on pypi (suspected AI-hallucinated package / slopsquatting risk).
+    evidence: registry_exists=False, ecosystem=pypi
+
+DepMoat BLOCKED installation due to high-risk package(s). Original command was NOT executed.
 ```
 
 ### 退出码与通用参数速查

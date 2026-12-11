@@ -88,6 +88,12 @@ Or scan the sample manifests in [`examples/`](examples/) (`requirements.txt`, `p
 depmoat scan examples
 ```
 
+**Or copy-paste this prompt to your AI coding agent** (Claude Code, Cursor, Codex, etc.) to install and enable DepMoat automatically:
+
+```text
+Install depmoat (`pipx install depmoat`, or use `uvx depmoat`), run `depmoat scan .` to audit existing dependencies in this repo, and check all new Python/npm packages with `depmoat guard --exec -- <install command>` before installing them. If this is Claude Code, also wire `hooks/claude_code_hook.py` into PreToolUse for Bash.
+```
+
 ---
 
 ## Three Usage Modes
@@ -206,6 +212,26 @@ depmoat guard --exec -- npm install @types/node@^20 zod
 
 # Proceed when only WARN verdicts occur (BLOCK always aborts)
 depmoat guard --exec --allow-warn -- npm install <pkg>
+```
+
+Full multi-package interception output:
+
+```console
+$ depmoat guard -- pip install requests reqeusts fastapi-gpt-auth-helper
+[PASS] requests (pypi)  [pip install requests reqeusts fastapi-gpt-auth-helper]
+  - [POPULAR_PACKAGE] Matched built-in popular pypi package list (offline verified).
+    evidence: ecosystem=pypi, normalized_name=requests
+[BLOCK] reqeusts (pypi)  [pip install requests reqeusts fastapi-gpt-auth-helper]
+  - [TYPOSQUAT_DIST_2] Name 'reqeusts' is edit distance 2 from popular pypi package 'requests' (possible typosquatting).
+    evidence: closest_popular=requests, edit_distance=2
+  - [NOT_FOUND_IN_REGISTRY] Package 'reqeusts' does not exist on pypi (suspected AI-hallucinated package / slopsquatting risk).
+    evidence: registry_exists=False, ecosystem=pypi
+  -> Did you mean: requests?
+[BLOCK] fastapi-gpt-auth-helper (pypi)  [pip install requests reqeusts fastapi-gpt-auth-helper]
+  - [NOT_FOUND_IN_REGISTRY] Package 'fastapi-gpt-auth-helper' does not exist on pypi (suspected AI-hallucinated package / slopsquatting risk).
+    evidence: registry_exists=False, ecosystem=pypi
+
+DepMoat BLOCKED installation due to high-risk package(s). Original command was NOT executed.
 ```
 
 ### Exit Codes & Common Flags
