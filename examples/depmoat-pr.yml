@@ -28,7 +28,7 @@ jobs:
           python-version: "3.11"
 
       - name: Install DepMoat
-        run: pip install git+https://github.com/JayLinton/depmoat.git
+        run: pip install depmoat
 
       - name: Scan changed dependency manifests
         shell: bash

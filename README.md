@@ -21,8 +21,9 @@ DepMoat BLOCKED installation due to high-risk package(s). Original command was N
 ```
 
 ```bash
-pipx install git+https://github.com/JayLinton/depmoat.git
-# (Will become `pipx install depmoat` once published to PyPI.)
+pipx install depmoat
+# Or try without installing:
+uvx depmoat check requests --ecosystem pypi
 ```
 
 *Read this in [简体中文](README.zh-CN.md).*
@@ -46,11 +47,17 @@ Zero runtime third-party dependencies — Python 3.11+ standard library only.
 
 ## Quick Start
 
-Install with `pipx` from GitHub (or clone locally into a fresh virtual environment):
+Install in an isolated environment with `pipx`, or try without installing via `uvx`:
 
 ```bash
-pipx install git+https://github.com/JayLinton/depmoat.git
-# (Will become `pipx install depmoat` once published to PyPI.)
+pipx install depmoat
+```
+
+Zero-install trial with `uvx`:
+
+```bash
+uvx depmoat check fastapi-py --ecosystem pypi
+uvx depmoat check requests --ecosystem pypi
 ```
 
 Try the three core checks or scan the included [`examples/`](examples/) directory right away:
@@ -60,15 +67,6 @@ depmoat check fastapi-py --ecosystem pypi
 depmoat check expresss --ecosystem npm
 depmoat check requests --ecosystem pypi
 depmoat scan examples/requirements.txt
-```
-
-From a cloned repository without installing globally:
-
-```bash
-git clone https://github.com/JayLinton/depmoat.git
-cd depmoat
-pip install -e ".[dev]"
-depmoat scan examples
 ```
 
 ---

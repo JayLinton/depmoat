@@ -21,8 +21,9 @@ DepMoat BLOCKED installation due to high-risk package(s). Original command was N
 ```
 
 ```bash
-pipx install git+https://github.com/JayLinton/depmoat.git
-# （待发布至 PyPI 后将切换为 `pipx install depmoat`。）
+pipx install depmoat
+# 或免安装直接试用：
+uvx depmoat check requests --ecosystem pypi
 ```
 
 *English documentation: [README.md](README.md)*
@@ -46,11 +47,17 @@ AI 编程助手经常编造看似合理的包名（例如 `fastapi-gpt-auth-help
 
 ## 快速开始
 
-从 GitHub 通过 `pipx` 安装（或在隔离虚拟环境中本地源码安装）：
+使用 `pipx` 进行隔离安装，或通过 `uvx` 免安装直接试用：
 
 ```bash
-pipx install git+https://github.com/JayLinton/depmoat.git
-# （待发布至 PyPI 后将切换为 `pipx install depmoat`。）
+pipx install depmoat
+```
+
+免安装快速试用（`uvx`）：
+
+```bash
+uvx depmoat check fastapi-py --ecosystem pypi
+uvx depmoat check requests --ecosystem pypi
 ```
 
 立即运行三条核心拦截演示，或扫描仓库自带的 [`examples/`](examples/) 示例文件：
@@ -60,15 +67,6 @@ depmoat check fastapi-py --ecosystem pypi
 depmoat check expresss --ecosystem npm
 depmoat check requests --ecosystem pypi
 depmoat scan examples/requirements.txt
-```
-
-本地源码运行：
-
-```bash
-git clone https://github.com/JayLinton/depmoat.git
-cd depmoat
-pip install -e ".[dev]"
-depmoat scan examples
 ```
 
 ---

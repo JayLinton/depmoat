@@ -66,3 +66,4 @@ jobs:
           # Skip Sigstore Rekor attestations while preserving OIDC Trusted Publishing,
           # avoiding transient 500 errors from rekor.sigstore.dev.
           attestations: false
+          skip-existing: true
