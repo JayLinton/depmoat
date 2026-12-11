@@ -18,15 +18,19 @@ AI 编程时代的“幻觉包防火墙”——在 `pip install` / `npm install
 
 ---
 
-```bash
-pipx install depmoat              # 隔离全局安装
-uvx depmoat check <pkg> -e pypi   # 或免安装直接运行
-```
+### 推荐方式：直接发给 AI Agent 一键配置
 
-**或者直接把这段 Prompt 发给你的 AI 编程助手**（Claude Code / Cursor / Codex 等），让它自动装好并启用防护：
+把这段 Prompt 直接复制给 **Claude Code、Cursor、Codex 或 Antigravity**：
 
 ```text
 帮我安装 depmoat（优先 `pipx install depmoat`，或使用 `uvx depmoat`），先对当前仓库运行 `depmoat scan .` 检查现有依赖；后续安装任何 Python / npm 新包前，都先通过 `depmoat guard --exec -- <安装命令>` 校验。如果你在 Claude Code 中运行，也请帮我把 `hooks/claude_code_hook.py` 配置到 Bash 的 PreToolUse hook。
+```
+
+或手动通过命令行安装：
+
+```bash
+pipx install depmoat              # 隔离全局安装
+uvx depmoat check <pkg> -e pypi   # 或免安装直接运行
 ```
 
 ---

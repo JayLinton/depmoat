@@ -18,15 +18,19 @@ Pre-install firewall that blocks **AI-hallucinated packages (*slopsquatting*)**,
 
 ---
 
-```bash
-pipx install depmoat              # isolated global install
-uvx depmoat check <pkg> -e pypi   # or zero-install trial
-```
+### Recommended: Let Your AI Agent Set It Up
 
-**Or copy-paste this prompt to your AI coding agent** (Claude Code, Cursor, Codex, etc.) to install and enable DepMoat automatically:
+Copy and paste this prompt to **Claude Code, Cursor, Codex, or Antigravity**:
 
 ```text
 Install depmoat (`pipx install depmoat`, or use `uvx depmoat`), run `depmoat scan .` to audit existing dependencies in this repo, and check all new Python/npm packages with `depmoat guard --exec -- <install command>` before installing them. If this is Claude Code, also wire `hooks/claude_code_hook.py` into PreToolUse for Bash.
+```
+
+Or install manually via CLI:
+
+```bash
+pipx install depmoat              # isolated global install
+uvx depmoat check <pkg> -e pypi   # or zero-install trial
 ```
 
 ---
